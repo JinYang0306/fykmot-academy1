@@ -46,7 +46,7 @@ for select using (
   )
 );
 
-grant select on public.room_quiz_questions, public.question_attempts to authenticated;
+grant select on public.question_attempts to authenticated;
 
 create or replace function public.publish_room_quiz(p_room_id uuid, p_questions jsonb)
 returns integer
