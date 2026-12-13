@@ -322,12 +322,12 @@ export default function TreasureHunt({ role }: Props) {
                   >
                     {occupants.length > 0 ? (
                       <span>{occupants.map(t => t.emoji).join('')}</span>
-                    ) : tile.explored ? (
-                      <span>{terrainEmoji[tile.terrain] || '🌱'}</span>
-                    ) : (
-                      <span>❔</span>
-                    )}
-                    {tile.explored && tile.treasure_type && !tile.treasure_found && (
+                   ) : tile?.explored ? (
+  <span>{terrainEmoji[tile.terrain] || '🌱'}</span>
+) : (
+  <span>❔</span>
+)}
+{tile?.explored && tile?.treasure_type && !tile?.treasure_found && (
                       <span className="absolute bottom-0 right-0 text-[9px]">
                         ✨
                       </span>
