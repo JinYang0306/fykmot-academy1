@@ -126,3 +126,16 @@ src/                         React application and Supabase client
 supabase/migrations/          Initial schema + long-term platform migration
 .env.example                 Browser-safe environment variable template
 ```
+
+
+## Question Bank and Live Quiz (feature branch)
+
+This branch adds Excel/CSV question import and simultaneous Team Quiz / Individual Quiz submissions.
+
+1. Apply `supabase/migrations/0004_live_quiz.sql` in the Supabase SQL Editor **after** the existing `0001_init.sql` and `0002_long_term_platform.sql` migrations.
+2. In Question Bank, use **Import Excel** to import an `.xlsx`, `.xls`, or `.csv` file.
+3. The first worksheet is read. Required columns: `Question` and `Correct Answer`. Optional columns: `Title`, `Topic`, `Difficulty`, `Points`, `Time Limit`, `Options`, `Explanation`, and `Media URL`.
+4. Separate multiple choice options with a vertical bar, for example: `A | B | C | D`.
+5. Select questions in Game Session Builder, create a Team Quiz or Individual Quiz room, then start the game from the Lobby.
+
+A sample import sheet is provided at `docs/question-import-template.csv`. Team Quiz allows one submission per team per question; Individual Quiz allows one submission per student per question. Incorrect submissions do not block other teams/students. Answers are checked automatically, and the host can override grading.
