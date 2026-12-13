@@ -186,12 +186,15 @@ begin
   if not public.is_room_member(p_room_id) then raise exception 'Join this room first'; end if;
   select game_mode into v_mode from public.rooms where id=p_room_id;
   if v_mode='individual' then
-    select coalesce(jsonb_agg(jsonb_build_object('player_id',p.id,'display_name',p.display_name,'score',coalesce(sum(a.points_awarded),0)) order by coalesce(sum(a.points_awarded),0) desc,p.display_name),'[]'::jsonb)
+    select coalesce(jsonb_agg(to_jsonb(x) order by x.score desc,x.display_name),'[]'::jsonb)
       into v_result
-    from public.room_players p
-    left join public.question_attempts a on a.room_id=p_room_id and a.player_id=p.id
-    where p.room_id=p_room_id and p.is_host=false
-    group by p.id,p.display_name;
+    from (
+      select p.id as player_id,p.display_name,coalesce(sum(a.points_awarded),0)::integer as score
+      from public.room_players p
+      left join public.question_attempts a on a.room_id=p_room_id and a.player_id=p.id
+      where p.room_id=p_room_id and p.is_host=false
+      group by p.id,p.display_name
+    ) x;
   else
     select coalesce(jsonb_agg(jsonb_build_object('team_id',t.id,'name',t.name,'emoji',t.emoji,'score',t.score) order by t.score desc,t.name),'[]'::jsonb)
       into v_result from public.room_teams t where t.room_id=p_room_id;
