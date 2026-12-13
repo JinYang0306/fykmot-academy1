@@ -180,8 +180,8 @@ end $$;
 
 create or replace function public.get_room_quiz_leaderboard(p_room_id uuid)
 returns jsonb
-language plpgsql security definer set search_path=public as $
- declare v_mode text; v_result jsonb;
+language plpgsql security definer set search_path=public as $$
+declare v_mode text; v_result jsonb;
 begin
   if not public.is_room_member(p_room_id) then raise exception 'Join this room first'; end if;
   select game_mode into v_mode from public.rooms where id=p_room_id;
