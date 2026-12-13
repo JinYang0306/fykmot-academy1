@@ -32,10 +32,7 @@ create index if not exists quiz_attempts_room_question
 alter table public.room_quiz_questions enable row level security;
 alter table public.question_attempts enable row level security;
 
-drop policy if exists "room members view quiz questions" on public.room_quiz_questions;
-create policy "room members view quiz questions" on public.room_quiz_questions
-for select using (public.is_room_member(room_id));
-
+revoke all on public.room_quiz_questions from anon, authenticated;
 drop policy if exists "host and submitter view quiz attempts" on public.question_attempts;
 create policy "host and submitter view quiz attempts" on public.question_attempts
 for select using (
@@ -179,6 +176,29 @@ begin
 
   return jsonb_build_object('attempt_id',v_attempt.id,'is_correct',v_attempt.is_correct,'points_awarded',v_attempt.points_awarded);
 end $$;
+
+
+create or replace function public.get_room_quiz_leaderboard(p_room_id uuid)
+returns jsonb
+language plpgsql security definer set search_path=public as $
+declare v_mode text; v_result jsonb;
+begin
+  if not public.is_room_member(p_room_id) then raise exception 'Join this room first'; end if;
+  select game_mode into v_mode from public.rooms where id=p_room_id;
+  if v_mode='individual' then
+    select coalesce(jsonb_agg(jsonb_build_object('player_id',p.id,'display_name',p.display_name,'score',coalesce(sum(a.points_awarded),0)) order by coalesce(sum(a.points_awarded),0) desc,p.display_name),'[]'::jsonb)
+      into v_result
+    from public.room_players p
+    left join public.question_attempts a on a.room_id=p_room_id and a.player_id=p.id
+    where p.room_id=p_room_id and p.is_host=false
+    group by p.id,p.display_name;
+  else
+    select coalesce(jsonb_agg(jsonb_build_object('team_id',t.id,'name',t.name,'emoji',t.emoji,'score',t.score) order by t.score desc,t.name),'[]'::jsonb)
+      into v_result from public.room_teams t where t.room_id=p_room_id;
+  end if;
+  return coalesce(v_result,'[]'::jsonb);
+end $;
+grant execute on function public.get_room_quiz_leaderboard(uuid) to authenticated;
 
 create or replace function public.get_room_quiz_attempts(p_room_id uuid, p_question_index integer)
 returns jsonb
