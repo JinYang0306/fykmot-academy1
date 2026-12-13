@@ -139,3 +139,15 @@ This branch adds Excel/CSV question import and simultaneous Team Quiz / Individu
 5. Select questions in Game Session Builder, create a Team Quiz or Individual Quiz room, then start the game from the Lobby.
 
 A sample import sheet is provided at `docs/question-import-template.csv`. Team Quiz allows one submission per team per question; Individual Quiz allows one submission per student per question. Incorrect submissions do not block other teams/students. Answers are checked automatically, and the host can override grading.
+
+## 8. Shared Host password (feature branch)
+
+Host access is protected by one shared password. The password is checked by a Supabase Edge Function and is never stored in the frontend or repository. Database host actions also check a time-limited authorization session, so hiding the Host button is not the only security barrier.
+
+1. In Supabase **SQL Editor**, run `supabase/migrations/0005_host_access.sql` after `0001_init.sql` and `0002_long_term_platform.sql` (and after `0004_live_quiz.sql` if you have already applied that migration).
+2. In Supabase **Edge Functions**, create and deploy a function named `unlock-host` using the source at `supabase/functions/unlock-host/index.ts`.
+3. In **Edge Functions → Secrets** (or the project's function secrets), add `HOST_ACCESS_PASSWORD` with a strong shared password. Do not put the password in GitHub, Vercel frontend variables, or chat.
+4. Open the site, choose **Host**, enter the shared password, and verify. The authorization lasts 12 hours per signed-in user. Five consecutive incorrect attempts lock that user out for 15 minutes.
+5. To change the password, update the `HOST_ACCESS_PASSWORD` secret and redeploy the Edge Function. Existing Host sessions expire within 12 hours.
+
+The Supabase project automatically provides its URL and API keys to hosted Edge Functions. Never expose the service-role key to the browser.
