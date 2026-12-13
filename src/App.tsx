@@ -1,5 +1,6 @@
 import {useEffect,useState,type CSSProperties} from 'react';
 import {supabase,configured} from './lib';
+import TreasureHunt from './TreasureHunt';
 import {BookOpen,ClipboardCopy,Crown,Gamepad2,House,ImagePlus,LogIn,Medal,Plus,Radio,Settings,Timer,Users,Wifi,WifiOff,Trophy,Play,Pause,Eye,CheckCircle2,ArrowRight,RefreshCw,CalendarDays,LibraryBig,ShieldCheck,ExternalLink,Archive} from 'lucide-react';
 type Player={id:string;display_name:string;team_id:string|null;is_host:boolean};type Team={id:string;name:string;emoji:string;color:string;score:number};type Question={id:string;title:string;topic:string;difficulty:string;points:number;time_limit:number;body:string;options:string[];correct_answer:string;explanation:string;media_url?:string|null};type Room={id:string;room_code:string;status:string;host_id:string;game_mode:string};type Camp={id:string;year:number;title:string;slug:string;description:string;status:string;starts_on:string|null;ends_on:string|null;registration_url:string|null};type Resource={id:string;camp_id:string|null;title:string;description:string;resource_type:string;url:string;is_published:boolean};
 const seed:Question[]=[{id:'demo-1',title:'The Missing Angle',topic:'Geometry',difficulty:'Medium',points:100,time_limit:30,body:'In a triangle, two angles are 50° and 60°. Find the third angle.',options:['60°','70°','80°','90°'],correct_answer:'70°',explanation:'The angles in a triangle sum to 180°. Thus 180° − 50° − 60° = 70°.'},{id:'demo-2',title:'Number Pattern',topic:'Number Theory',difficulty:'Easy',points:100,time_limit:20,body:'Find the next number: 2, 6, 12, 20, 30, ?',options:['36','40','42','48'],correct_answer:'42',explanation:'The terms follow n(n+1), so the next term is 6 × 7 = 42.'},{id:'demo-3',title:'Counting Paths',topic:'Combinatorics',difficulty:'Hard',points:200,time_limit:60,body:'A person moves 3 steps right and 2 steps up. How many shortest paths are possible?',options:[],correct_answer:'10',explanation:'Choose two positions among five: C(5,2) = 10.'},{id:'demo-4',title:'Dice Probability',topic:'Probability',difficulty:'Medium',points:150,time_limit:40,body:'Two fair dice are rolled. What is the probability that their sum is 7?',options:['1/12','1/6','1/4','1/3'],correct_answer:'1/6',explanation:'There are 6 favourable outcomes among 36 equally likely outcomes.'}];
@@ -8,12 +9,12 @@ export default function App(){
 const [tab,S_tab]=useState('home'),[role,S_role]=useState<'host'|'student'>('host'),[room,S_room]=useState<Room|null>(null),[player,S_player]=useState<Player|null>(null),[players,S_players]=useState<Player[]>([]),[teams,S_teams]=useState<Team[]>([]),[questions,S_questions]=useState(seed),[selected,S_selected]=useState(seed.map(q=>q.id)),[mode,S_mode]=useState('buzzer'),[gameName,S_gameName]=useState('Math Challenge'),[idx,S_idx]=useState(0),[seconds,S_seconds]=useState(30),[running,S_running]=useState(false),[revealed,S_revealed]=useState(false),[winner,S_winner]=useState<string|null>(null),[toast,S_toast]=useState(''),[busy,S_busy]=useState(false),[code,S_code]=useState(''),[nickname,S_nickname]=useState(''),[teamChoice,S_teamChoice]=useState('auto'),[draft,S_draft]=useState<Partial<Question>>({}),[editing,S_editing]=useState(false),[online,S_online]=useState(false);
 const [camps,S_camps]=useState<Camp[]>([]),[resources,S_resources]=useState<Resource[]>([]),[isAdmin,S_isAdmin]=useState(false),[campYear,S_campYear]=useState(String(new Date().getFullYear())),[campTitle,S_campTitle]=useState(''),[campDescription,S_campDescription]=useState(''),[resourceTitle,S_resourceTitle]=useState(''),[resourceUrl,S_resourceUrl]=useState(''),[resourceType,S_resourceType]=useState('notes'),[resourceCamp,S_resourceCamp]=useState(''),[activeCampId,S_activeCampId]=useState(''),[adminEmail,S_adminEmail]=useState(''),[platformLoading,S_platformLoading]=useState(false),[currentUserId,S_currentUserId]=useState('');
 const demo=!configured,ids=selected.length?selected:questions.map(q=>q.id),q=questions.find(x=>x.id===ids[idx])||questions[0];const say=(s:string)=>{S_toast(s);window.setTimeout(()=>S_toast(''),2500)};
-
+useEffect(()=>{if(!running)return;const t=window.setInterval(()=>S_seconds(x=>{if(x<=1){S_running(false);return 0}return x-1}),1000);return()=>clearInterval(t)},[running]);
 useEffect(()=>{
   const client = supabase;
   if (!client) return;
 
-  client.auth.getSession().then(async ({data}) => {
+  client.auth.getSession().then(async({data})=>{
     let session = data.session;
 
     if (!session) {
@@ -24,82 +25,36 @@ useEffect(()=>{
     if (session) {
       S_currentUserId(session.user.id);
 
-      const {data: qs} = await client
+      const {data:qs} = await client
         .from('questions')
         .select('*')
-        .order('created_at', {ascending:false});
+        .order('created_at',{ascending:false});
 
       if (qs?.length) {
-        S_questions(old => [
+        S_questions(old=>[
           ...qs,
-          ...old.filter(x => String(x.id).startsWith('demo-'))
+          ...old.filter(x=>String(x.id).startsWith('demo-'))
         ]);
       }
     }
   });
-}, []);
+},[]);
 
-
-
-useEffect(()=>{
-  const client = supabase;
-  if (!client || !room) return;
-
-  const c = client.channel('room-'+room.id)
-    .on('postgres_changes',{
-      event:'*',
-      schema:'public',
-      table:'room_players',
-      filter:`room_id=eq.${room.id}`
-    },()=>refresh())
-    .on('postgres_changes',{
-      event:'*',
-      schema:'public',
-      table:'room_teams',
-      filter:`room_id=eq.${room.id}`
-    },()=>refresh())
-    .on('postgres_changes',{
-      event:'*',
-      schema:'public',
-      table:'rooms',
-      filter:`id=eq.${room.id}`
-    },payload=>{
-      const r=payload.new as Room;
-      S_room(r);
-      if(r.status==='live')S_tab('game');
-    })
-    .on('postgres_changes',{
-      event:'*',
-      schema:'public',
-      table:'game_state',
-      filter:`room_id=eq.${room.id}`
-    },p=>{
-      const v=p.new as any;
-      if(v.current_question_index!==undefined)S_idx(v.current_question_index);
-      if(v.seconds_remaining!==undefined)S_seconds(v.seconds_remaining);
-      if(v.answer_revealed!==undefined)S_revealed(v.answer_revealed);
-      if(v.buzz_winner_id!==undefined)S_winner(v.buzz_winner_id);
-    })
-    .subscribe(s=>S_online(s==='SUBSCRIBED'));
-
-  return ()=>{client.removeChannel(c)};
-},[room?.id]);
-  
-useEffect(()=>{
+useEffect(() => {
   const client = supabase;
   if (!client) return;
 
-const db = client;
-let alive = true;
+  let alive = true;
+
   async function loadPlatform() {
     S_platformLoading(true);
 
-    const [c,r,a,u] = await Promise.all([
-  db.from('camps').select('*').order('year',{ascending:false}),
-  db.from('resources').select('*').order('sort_order').order('created_at',{ascending:false}),
-  db.rpc('is_platform_admin'),
-  db.auth.getUser()
-]);
+    const [c, r, a, u] = await Promise.all([
+      client.from('camps').select('*').order('year', { ascending: false }),
+      client.from('resources').select('*').order('sort_order').order('created_at', { ascending: false }),
+      client.rpc('is_platform_admin'),
+      client.auth.getUser()
+    ]);
 
     if (!alive) return;
 
@@ -112,7 +67,7 @@ let alive = true;
 
   loadPlatform();
 
-  const {data:{subscription}} = db.auth.onAuthStateChange(() => {
+  const { data: { subscription } } = client.auth.onAuthStateChange(() => {
     void loadPlatform();
   });
 
@@ -122,8 +77,7 @@ let alive = true;
   };
 }, [configured]);
 
-
-
+useEffect(()=>{if(!supabase||!room)return;const c=supabase.channel('room-'+room.id).on('postgres_changes',{event:'*',schema:'public',table:'room_players',filter:`room_id=eq.${room.id}`},()=>refresh()).on('postgres_changes',{event:'*',schema:'public',table:'room_teams',filter:`room_id=eq.${room.id}`},()=>refresh()).on('postgres_changes',{event:'*',schema:'public',table:'rooms',filter:`id=eq.${room.id}`},payload=>{const r=payload.new as Room;S_room(r);if(r.status==='live')S_tab('game')}).on('postgres_changes',{event:'*',schema:'public',table:'game_state',filter:`room_id=eq.${room.id}`},p=>{const v=p.new as any;if(v.current_question_index!==undefined)S_idx(v.current_question_index);if(v.seconds_remaining!==undefined)S_seconds(v.seconds_remaining);if(v.answer_revealed!==undefined)S_revealed(v.answer_revealed);if(v.buzz_winner_id!==undefined)S_winner(v.buzz_winner_id)}).subscribe(s=>S_online(s==='SUBSCRIBED'));return()=>{supabase.removeChannel(c)}},[room?.id]);
 async function refresh(roomId?: string) {
   const client = supabase;
   const id = roomId || room?.id;
@@ -138,17 +92,72 @@ async function refresh(roomId?: string) {
   if (p.data) S_players(p.data);
   if (t.data) S_teams(t.data);
 }
+async function createRoom() {
+  const client = supabase;
+  S_busy(true);
 
-async function createRoom(){S_busy(true);try{if(!supabase){const r={id:'local-demo',room_code:String(Math.floor(100000+Math.random()*900000)),status:'waiting',host_id:'host',game_mode:mode};S_room(r);S_teams(defaults.map((x,i)=>({id:'team-'+i,name:x[0],emoji:x[1],color:x[2],score:0})));S_players([]);S_player({id:'host',display_name:'Host',team_id:null,is_host:true});say('Local demo room created.')}else{const {data,error}=await supabase.rpc('create_room',{p_game_mode:mode,p_camp_id:activeCampId||null});if(error)throw error;S_room(data);S_player({id:(await supabase.auth.getUser()).data.user!.id,display_name:'Host',team_id:null,is_host:true});await refresh(data.id);say('Room created.')}S_tab('lobby')}catch(e:any){say(e.message||'Create room failed')}finally{S_busy(false)}}
+  try {
+    if (!client) {
+      const r = {
+        id: 'local-demo',
+        room_code: String(Math.floor(100000 + Math.random() * 900000)),
+        status: 'waiting',
+        host_id: 'host',
+        game_mode: mode
+      };
+
+      S_room(r);
+      S_teams(defaults.map((x, i) => ({
+        id: 'team-' + i,
+        name: x[0],
+        emoji: x[1],
+        color: x[2],
+        score: 0
+      })));
+      S_players([]);
+      S_player({
+        id: 'host',
+        display_name: 'Host',
+        team_id: null,
+        is_host: true
+      });
+      say('Local demo room created.');
+    } else {
+      const { data, error } = await client.rpc('create_room', {
+        p_game_mode: mode,
+        p_camp_id: activeCampId || null
+      });
+
+      if (error) throw error;
+
+      S_room(data);
+      S_player({
+        id: (await client.auth.getUser()).data.user!.id,
+        display_name: 'Host',
+        team_id: null,
+        is_host: true
+      });
+
+      await refresh(data.id);
+      say('Room created.');
+    }
+
+    S_tab('lobby');
+  } catch (e: any) {
+    say(e.message || 'Create room failed');
+  } finally {
+    S_busy(false);
+  }
+}
 
 async function joinRoom() {
+  const client = supabase;
+
   if (!code.trim() || !nickname.trim()) {
     return say('Enter Room Code and nickname.');
   }
 
   S_busy(true);
-
-  const client = supabase;
 
   try {
     if (!client) {
@@ -199,15 +208,16 @@ async function joinRoom() {
     S_busy(false);
   }
 }
-
+{if(!code.trim()||!nickname.trim())return say('Enter Room Code and nickname.');S_busy(true);try{if(!supabase){if(!room||code!==room.room_code)return say('In local preview, join the room created in this browser.');const team=teams.find(t=>t.id===teamChoice)||teams[players.length%4];const p={id:crypto.randomUUID(),display_name:nickname,team_id:team?.id||null,is_host:false};S_players(v=>[...v,p]);S_player(p);S_tab('lobby');say('Joined demo room.')}else{const {data,error}=await supabase.rpc('join_room',{p_room_code:code.trim(),p_display_name:nickname.trim(),p_team_id:teamChoice==='auto'?null:teamChoice});if(error)throw error;S_player(data);const {data:r,error:re}=await supabase.from('rooms').select('*').eq('room_code',code.trim()).single();if(re)throw re;S_room(r);S_mode(r.game_mode);await refresh(r.id);S_tab('lobby');say('Joined room.')}}catch(e:any){say(e.message||'Join failed')}finally{S_busy(false)}}
 async function action(a:string){if(!room)return;try{if(supabase&&!demo){const {error}=await supabase.rpc('host_game_action',{p_room_id:room.id,p_action:a,p_payload:{}});if(error)throw error}else{if(a==='start'){S_room({...room,status:'live'});S_idx(0);S_seconds(q.time_limit);S_revealed(false);S_winner(null);S_tab('game')}if(a==='next'){S_idx(x=>Math.min(x+1,ids.length-1));S_seconds(q.time_limit);S_revealed(false);S_winner(null);S_running(false)}if(a==='reveal')S_revealed(true);if(a==='end')S_room({...room,status:'ended'})}say('Updated.')}catch(e:any){say(e.message||'Action failed')}}
 async function buzz(teamId:string){if(winner)return;try{if(supabase&&!demo){const {data,error}=await supabase.rpc('submit_buzz',{p_room_id:room!.id});if(error)throw error;S_winner(data)}else S_winner(teamId)}catch(e:any){say(e.message||'Buzz failed')}}
 async function score(teamId:string,delta:number){try{if(supabase&&!demo){const {error}=await supabase.rpc('adjust_team_score',{p_room_id:room!.id,p_team_id:teamId,p_delta:delta});if(error)throw error;await refresh()}else S_teams(ts=>ts.map(t=>t.id===teamId?{...t,score:t.score+delta}:t));say('Score updated')}catch(e:any){say(e.message||'Score update failed')}}
 async function upload(file?:File){if(!file)return;if(file.size>8*1024*1024)return say('Maximum file size is 8 MB.');if(supabase&&!demo){const path=`questions/${crypto.randomUUID()}-${file.name}`;const {error}=await supabase.storage.from('question-media').upload(path,file);if(error)return say(error.message);S_draft(d=>({...d,media_url:supabase.storage.from('question-media').getPublicUrl(path).data.publicUrl}))}else S_draft(d=>({...d,media_url:URL.createObjectURL(file)}))}
 async function saveQuestion(){if(!draft.title||!draft.body||!draft.correct_answer)return say('Complete title, question and answer.');const item:Question={id:(draft.id&&!String(draft.id).startsWith('demo-'))?draft.id:crypto.randomUUID(),title:draft.title,topic:draft.topic||'General',difficulty:draft.difficulty||'Medium',points:Number(draft.points)||100,time_limit:Number(draft.time_limit)||30,body:draft.body,options:draft.options||[],correct_answer:draft.correct_answer,explanation:draft.explanation||'',media_url:draft.media_url};if(supabase&&!demo){const {error}=await supabase.from('questions').upsert({...item,owner_id:(await supabase.auth.getUser()).data.user?.id});if(error)return say(error.message)}S_questions(old=>old.some(x=>x.id===item.id)?old.map(x=>x.id===item.id?item:x):[...old,item]);S_editing(false);S_draft({});say('Question saved.')}
-const nav=[['home','Home',House],['camps','Camps',CalendarDays],['lobby','Lobby',Users],['game','Live Game',Radio],['bank','Question Bank',BookOpen],['resources','Resources',LibraryBig],['scores','Leaderboard',Trophy],['admin','Admin',ShieldCheck]] as const;
+const nav=[['home','Home',House],['treasure','Treasure Hunt',Gamepad2],['camps','Camps',CalendarDays],['lobby','Lobby',Users],['game','Live Game',Radio],['bank','Question Bank',BookOpen],['resources','Resources',LibraryBig],['scores','Leaderboard',Trophy],['admin','Admin',ShieldCheck]] as const;
 return <div className="app"><header className="hero"><div><small>FOON YEW KULAI · MATHEMATICS OLYMPIAD CAMP</small><h1>FYKMOT <span>Academy</span></h1><p>Think · Explore · Compete · Every Year</p></div><b className="frog">🐸</b></header><div className="rolebar"><b>{role==='host'?'👑 Host Console':'🎓 Student Portal'} {room&&<small>ROOM {room.room_code}</small>}</b><div><button className={role==='host'?'active':''} onClick={()=>S_role('host')}>Host</button><button className={role==='student'?'active':''} onClick={()=>S_role('student')}>Student</button></div></div><nav>{nav.map(([id,label,Icon])=><button key={id} className={tab===id?'active':''} onClick={()=>S_tab(id)}><Icon size={16}/>{label}</button>)}</nav>{!configured&&<div className="warning"><Settings size={17}/><span><b>Preview mode</b><br/>本地演示模式。配置 Supabase 后才能启用真实跨设备房间、数据库与实时同步。请查看 README。</span></div>}
 {tab==='home'&&<main><div className="heading"><div><h2>{role==='host'?'Welcome, Host':'Join the Camp'}</h2><p>One room · Four teams · Up to sixteen participants</p></div><span className="pill">{configured?'Backend configured':'Local preview'}</span></div>{role==='host'?<section className="card narrow"><div className="icon">🎮</div><h3>Create a Game Room</h3><p>Invite students with a six-digit Room Code.</p><label>Camp Edition<select value={activeCampId} onChange={e=>S_activeCampId(e.target.value)}><option value="">General / Practice Room</option>{camps.filter(c=>c.status==='published'||isAdmin).map(c=><option key={c.id} value={c.id}>{c.year} · {c.title}</option>)}</select></label><label>Game Mode<select value={mode} onChange={e=>S_mode(e.target.value)}><option value="buzzer">Team Buzzer</option><option value="jeopardy">Jeopardy</option><option value="individual">Individual Quiz</option></select></label><button className="primary wide" disabled={busy} onClick={createRoom}><Plus size={16}/>{busy?'Creating…':'Create New Room'}</button></section>:<section className="card narrow"><div className="icon">🎓</div><h3>Join a Room</h3><label>Room Code<input value={code} onChange={e=>S_code(e.target.value)} maxLength={6} placeholder="6-digit code"/></label><label>Your Nickname<input value={nickname} onChange={e=>S_nickname(e.target.value)} placeholder="Enter your name"/></label><label>Preferred Team<select value={teamChoice} onChange={e=>S_teamChoice(e.target.value)}><option value="auto">Auto assign</option>{teams.map(t=><option key={t.id} value={t.id}>{t.emoji} {t.name}</option>)}</select></label><button className="primary wide" disabled={busy} onClick={joinRoom}><LogIn size={16}/>Join Room</button></section>}<div className="features"><div>⚡<b>Live Buzzer</b><small>Fastest team gets priority.</small></div><div>🎯<b>Jeopardy</b><small>Pick categories and points.</small></div><div>📚<b>Question Bank</b><small>Reuse questions.</small></div></div></main>}
+{tab==='treasure'&&<main><TreasureHunt role={role}/></main>}
 {tab==='camps'&&<main><div className="heading"><div><h2>Camp Archive</h2><p>Every edition, one permanent home.</p></div><span className="pill">{camps.length} editions</span></div>{platformLoading&&<section className="card">Loading camp archive…</section>}{camps.length===0&&!platformLoading&&<section className="card empty"><CalendarDays size={28}/><h3>No published camps yet</h3><p>Past and upcoming editions will appear here once an administrator publishes them.</p></section>}<div className="campgrid">{camps.map(c=><section className="card campcard" key={c.id}><div className="campyear">FYKMOT · {c.year}<span>{c.status}</span></div><h3>{c.title}</h3><p>{c.description||'Mathematics, creativity and problem solving.'}</p><div className="campdates">{c.starts_on||'Date TBA'}{c.ends_on?` — ${c.ends_on}`:''}</div>{c.registration_url&&<a href={c.registration_url} target="_blank" rel="noreferrer">Registration <ExternalLink size={13}/></a>}</section>)}</div>{isAdmin&&<section className="card editor"><h3><Plus size={16}/> Create an annual camp</h3><label>Year<input type="number" min="2000" max="2200" value={campYear} onChange={e=>S_campYear(e.target.value)}/></label><label>Camp title<input value={campTitle} onChange={e=>S_campTitle(e.target.value)} placeholder="FYKMOT Camp 2027"/></label><label>Description<textarea rows={3} value={campDescription} onChange={e=>S_campDescription(e.target.value)}/></label><button className="primary wide" disabled={!campTitle.trim()||busy} onClick={async()=>{if(!supabase)return;S_busy(true);const slug=`fykmot-${campYear}-${campTitle.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')}`;const {data,error}=await supabase.from('camps').insert({year:Number(campYear),title:campTitle.trim(),slug,description:campDescription,status:'draft',created_by:(await supabase.auth.getUser()).data.user?.id}).select().single();if(error)say(error.message);else{S_camps(v=>[data as Camp,...v]);S_campTitle('');S_campDescription('');say('Draft camp created. Publish it from the Admin section.')}S_busy(false)}}>Save camp draft</button></section>}</main>}
 {tab==='resources'&&<main><div className="heading"><div><h2>Learning Resources</h2><p>Reusable notes, worksheets, solutions and recordings.</p></div><span className="pill">{resources.length} resources</span></div>{resources.length===0?<section className="card empty"><LibraryBig size={28}/><h3>Resource library is ready</h3><p>Published learning materials will be collected here across all camp editions.</p></section>:<section className="card">{resources.map(r=><div className="qrow" key={r.id}><div><b>{r.title}</b><small>{r.resource_type} · {r.description}</small></div><a href={r.url} target="_blank" rel="noreferrer" aria-label={`Open ${r.title}`}><ExternalLink size={16}/></a></div>)}</section>}{isAdmin&&<section className="card editor"><h3><Plus size={16}/> Add a resource link</h3><label>Title<input value={resourceTitle} onChange={e=>S_resourceTitle(e.target.value)} placeholder="Number Theory Notes"/></label><label>Resource URL<input type="url" value={resourceUrl} onChange={e=>S_resourceUrl(e.target.value)} placeholder="https://…"/></label><label>Type<select value={resourceType} onChange={e=>S_resourceType(e.target.value)}><option value="notes">Lecture notes</option><option value="worksheet">Worksheet</option><option value="solution">Solutions</option><option value="video">Video</option><option value="link">External link</option><option value="other">Other</option></select></label><label>Camp edition<select value={resourceCamp} onChange={e=>S_resourceCamp(e.target.value)}><option value="">General library</option>{camps.map(c=><option key={c.id} value={c.id}>{c.year} · {c.title}</option>)}</select></label><button className="primary wide" disabled={!resourceTitle.trim()||!/^https?:\/\//i.test(resourceUrl)||busy} onClick={async()=>{if(!supabase)return;S_busy(true);const {data,error}=await supabase.from('resources').insert({title:resourceTitle.trim(),url:resourceUrl.trim(),resource_type:resourceType,camp_id:resourceCamp||null,is_published:false,created_by:(await supabase.auth.getUser()).data.user?.id}).select().single();if(error)say(error.message);else{S_resources(v=>[data as Resource,...v]);S_resourceTitle('');S_resourceUrl('');say('Resource saved as draft. Publish it in Admin.')}S_busy(false)}}>Save resource draft</button></section>}</main>}
 {tab==='admin'&&<main><div className="heading"><div><h2>Platform Administration</h2><p>Manage annual editions and shared learning content.</p></div><ShieldCheck/></div>{!configured?<section className="card empty"><h3>Backend setup required</h3><p>Connect Supabase and apply both database migrations to enable administration.</p></section>:!isAdmin?<section className="card"><h3>Administrator access required</h3><p>This account is not yet an appointed FYKMOT platform administrator. Admin access is deliberately not self-service.</p><label>Admin email<input type="email" value={adminEmail} onChange={e=>S_adminEmail(e.target.value)} placeholder="committee@example.com"/></label><button className="primary" disabled={!adminEmail.includes('@')} onClick={async()=>{const {error}=await supabase!.auth.signInWithOtp({email:adminEmail,options:{emailRedirectTo:window.location.origin}});say(error?error.message:'Sign-in link sent. Check your email, then return here.')}}>Send secure sign-in link</button><p>After signing in, copy your User ID from Supabase Authentication → Users. In SQL Editor, appoint the account:</p><pre className="sql">insert into public.platform_admins(user_id, display_name) values ('YOUR-AUTH-USER-UUID', 'FYKMOT Admin');</pre><p>Current session ID: <code>{currentUserId||'Loading…'}</code></p><p>Refresh this page after the trusted administrator has been added. Never share a service-role key.</p></section>:<><div className="statsgrid"><div className="stat"><b>{camps.length}</b><small>Camp editions</small></div><div className="stat"><b>{resources.length}</b><small>Resources</small></div><div className="stat"><b>{camps.filter(c=>c.status==='published').length}</b><small>Published camps</small></div></div><section className="card"><h3>Camp publishing</h3>{camps.map(c=><div className="qrow" key={c.id}><div><b>{c.year} · {c.title}</b><small>{c.status}</small></div><button onClick={async()=>{const status=c.status==='published'?'draft':'published';const {error}=await supabase!.from('camps').update({status,updated_at:new Date().toISOString()}).eq('id',c.id);if(error)say(error.message);else{S_camps(v=>v.map(x=>x.id===c.id?{...x,status}:x));say(`Camp ${status}.`)}}}>{c.status==='published'?'Unpublish':'Publish'}</button></div>)}</section><section className="card"><h3>Resource publishing</h3>{resources.map(r=><div className="qrow" key={r.id}><div><b>{r.title}</b><small>{r.resource_type} · {r.is_published?'Published':'Draft'}</small></div><button onClick={async()=>{const is_published=!r.is_published;const {error}=await supabase!.from('resources').update({is_published,updated_at:new Date().toISOString()}).eq('id',r.id);if(error)say(error.message);else{S_resources(v=>v.map(x=>x.id===r.id?{...x,is_published}:x));say(is_published?'Resource published.':'Resource unpublished.')}}}>{r.is_published?'Unpublish':'Publish'}</button></div>)}</section><section className="card"><h3><Archive size={16}/> Platform maintenance</h3><p>Use Supabase scheduled backups / database exports for disaster recovery. Review administrator membership regularly and remove access when committee roles change.</p><p><b>Current administrator User ID</b></p><code>{currentUserId||'Not signed in'}</code></section></>}</main>}
