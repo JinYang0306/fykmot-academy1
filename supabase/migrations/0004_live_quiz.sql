@@ -200,7 +200,7 @@ begin
       into v_result from public.room_teams t where t.room_id=p_room_id;
   end if;
   return coalesce(v_result,'[]'::jsonb);
-end $;
+end $$;
 grant execute on function public.get_room_quiz_leaderboard(uuid) to authenticated;
 
 create or replace function public.get_room_quiz_attempts(p_room_id uuid, p_question_index integer)
