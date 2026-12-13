@@ -46,14 +46,17 @@ useEffect(() => {
 
   let alive = true;
 
-  async function loadPlatform() {
+ async function loadPlatform() {
+    const db = supabase;
+    if (!db) return;
+
     S_platformLoading(true);
 
     const [c, r, a, u] = await Promise.all([
-      client.from('camps').select('*').order('year', { ascending: false }),
-      client.from('resources').select('*').order('sort_order').order('created_at', { ascending: false }),
-      client.rpc('is_platform_admin'),
-      client.auth.getUser()
+      db.from('camps').select('*').order('year', { ascending: false }),
+      db.from('resources').select('*').order('sort_order').order('created_at', { ascending: false }),
+      db.rpc('is_platform_admin'),
+      db.auth.getUser()
     ]);
 
     if (!alive) return;
@@ -77,7 +80,9 @@ useEffect(() => {
   };
 }, [configured]);
 
-useEffect(()=>{if(!supabase||!room)return;const c=supabase.channel('room-'+room.id).on('postgres_changes',{event:'*',schema:'public',table:'room_players',filter:`room_id=eq.${room.id}`},()=>refresh()).on('postgres_changes',{event:'*',schema:'public',table:'room_teams',filter:`room_id=eq.${room.id}`},()=>refresh()).on('postgres_changes',{event:'*',schema:'public',table:'rooms',filter:`id=eq.${room.id}`},payload=>{const r=payload.new as Room;S_room(r);if(r.status==='live')S_tab('game')}).on('postgres_changes',{event:'*',schema:'public',table:'game_state',filter:`room_id=eq.${room.id}`},p=>{const v=p.new as any;if(v.current_question_index!==undefined)S_idx(v.current_question_index);if(v.seconds_remaining!==undefined)S_seconds(v.seconds_remaining);if(v.answer_revealed!==undefined)S_revealed(v.answer_revealed);if(v.buzz_winner_id!==undefined)S_winner(v.buzz_winner_id)}).subscribe(s=>S_online(s==='SUBSCRIBED'));return()=>{supabase.removeChannel(c)}},[room?.id]);
+useEffect(()=>{
+  const client = supabase;
+  if (!client || !room) return;const c=client.channel('room-'+room.id).on('postgres_changes',{event:'*',schema:'public',table:'room_players',filter:`room_id=eq.${room.id}`},()=>refresh()).on('postgres_changes',{event:'*',schema:'public',table:'room_teams',filter:`room_id=eq.${room.id}`},()=>refresh()).on('postgres_changes',{event:'*',schema:'public',table:'rooms',filter:`id=eq.${room.id}`},payload=>{const r=payload.new as Room;S_room(r);if(r.status==='live')S_tab('game')}).on('postgres_changes',{event:'*',schema:'public',table:'game_state',filter:`room_id=eq.${room.id}`},p=>{const v=p.new as any;if(v.current_question_index!==undefined)S_idx(v.current_question_index);if(v.seconds_remaining!==undefined)S_seconds(v.seconds_remaining);if(v.answer_revealed!==undefined)S_revealed(v.answer_revealed);if(v.buzz_winner_id!==undefined)S_winner(v.buzz_winner_id)}).subscribe(s=>S_online(s==='SUBSCRIBED'));return()=>{client.removeChannel(c)}},[room?.id]);
 async function refresh(roomId?: string) {
   const client = supabase;
   const id = roomId || room?.id;
@@ -211,7 +216,36 @@ async function joinRoom() {
 async function action(a:string){if(!room)return;try{if(supabase&&!demo){const {error}=await supabase.rpc('host_game_action',{p_room_id:room.id,p_action:a,p_payload:{}});if(error)throw error}else{if(a==='start'){S_room({...room,status:'live'});S_idx(0);S_seconds(q.time_limit);S_revealed(false);S_winner(null);S_tab('game')}if(a==='next'){S_idx(x=>Math.min(x+1,ids.length-1));S_seconds(q.time_limit);S_revealed(false);S_winner(null);S_running(false)}if(a==='reveal')S_revealed(true);if(a==='end')S_room({...room,status:'ended'})}say('Updated.')}catch(e:any){say(e.message||'Action failed')}}
 async function buzz(teamId:string){if(winner)return;try{if(supabase&&!demo){const {data,error}=await supabase.rpc('submit_buzz',{p_room_id:room!.id});if(error)throw error;S_winner(data)}else S_winner(teamId)}catch(e:any){say(e.message||'Buzz failed')}}
 async function score(teamId:string,delta:number){try{if(supabase&&!demo){const {error}=await supabase.rpc('adjust_team_score',{p_room_id:room!.id,p_team_id:teamId,p_delta:delta});if(error)throw error;await refresh()}else S_teams(ts=>ts.map(t=>t.id===teamId?{...t,score:t.score+delta}:t));say('Score updated')}catch(e:any){say(e.message||'Score update failed')}}
-async function upload(file?:File){if(!file)return;if(file.size>8*1024*1024)return say('Maximum file size is 8 MB.');if(supabase&&!demo){const path=`questions/${crypto.randomUUID()}-${file.name}`;const {error}=await supabase.storage.from('question-media').upload(path,file);if(error)return say(error.message);S_draft(d=>({...d,media_url:supabase.storage.from('question-media').getPublicUrl(path).data.publicUrl}))}else S_draft(d=>({...d,media_url:URL.createObjectURL(file)}))}
+async function upload(file?: File) {
+  if (!file) return;
+  if (file.size > 8 * 1024 * 1024)
+    return say('Maximum file size is 8 MB.');
+
+  const client = supabase;
+
+  if (client && !demo) {
+    const path = `questions/${crypto.randomUUID()}-${file.name}`;
+
+    const { error } = await client.storage
+      .from('question-media')
+      .upload(path, file);
+
+    if (error) return say(error.message);
+
+    S_draft(d => ({
+      ...d,
+      media_url: client.storage
+        .from('question-media')
+        .getPublicUrl(path).data.publicUrl
+    }));
+  } else {
+    S_draft(d => ({
+      ...d,
+      media_url: URL.createObjectURL(file)
+    }));
+  }
+}
+if(client&&!demo){const path=`questions/${crypto.randomUUID()}-${file.name}`;const {error}=await client!.storage.from('question-media').upload(path,file);if(error)return say(error.message);S_draft(d=>({...d,media_url:supabase.storage.from('question-media').getPublicUrl(path).data.publicUrl}))}else S_draft(d=>({...d,media_url:URL.createObjectURL(file)}))}
 async function saveQuestion(){if(!draft.title||!draft.body||!draft.correct_answer)return say('Complete title, question and answer.');const item:Question={id:(draft.id&&!String(draft.id).startsWith('demo-'))?draft.id:crypto.randomUUID(),title:draft.title,topic:draft.topic||'General',difficulty:draft.difficulty||'Medium',points:Number(draft.points)||100,time_limit:Number(draft.time_limit)||30,body:draft.body,options:draft.options||[],correct_answer:draft.correct_answer,explanation:draft.explanation||'',media_url:draft.media_url};if(supabase&&!demo){const {error}=await supabase.from('questions').upsert({...item,owner_id:(await supabase.auth.getUser()).data.user?.id});if(error)return say(error.message)}S_questions(old=>old.some(x=>x.id===item.id)?old.map(x=>x.id===item.id?item:x):[...old,item]);S_editing(false);S_draft({});say('Question saved.')}
 const nav=[['home','Home',House],['treasure','Treasure Hunt',Gamepad2],['camps','Camps',CalendarDays],['lobby','Lobby',Users],['game','Live Game',Radio],['bank','Question Bank',BookOpen],['resources','Resources',LibraryBig],['scores','Leaderboard',Trophy],['admin','Admin',ShieldCheck]] as const;
 return <div className="app"><header className="hero"><div><small>FOON YEW KULAI · MATHEMATICS OLYMPIAD CAMP</small><h1>FYKMOT <span>Academy</span></h1><p>Think · Explore · Compete · Every Year</p></div><b className="frog">🐸</b></header><div className="rolebar"><b>{role==='host'?'👑 Host Console':'🎓 Student Portal'} {room&&<small>ROOM {room.room_code}</small>}</b><div><button className={role==='host'?'active':''} onClick={()=>S_role('host')}>Host</button><button className={role==='student'?'active':''} onClick={()=>S_role('student')}>Student</button></div></div><nav>{nav.map(([id,label,Icon])=><button key={id} className={tab===id?'active':''} onClick={()=>S_tab(id)}><Icon size={16}/>{label}</button>)}</nav>{!configured&&<div className="warning"><Settings size={17}/><span><b>Preview mode</b><br/>本地演示模式。配置 Supabase 后才能启用真实跨设备房间、数据库与实时同步。请查看 README。</span></div>}
