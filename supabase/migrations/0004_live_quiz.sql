@@ -123,8 +123,8 @@ begin
     end if;
   end if;
 
-  v_correct := lower(regexp_replace(trim(p_answer), '\\s+', ' ', 'g')) =
-               lower(regexp_replace(trim(v_question->>'correct_answer'), '\\s+', ' ', 'g'));
+  v_correct := lower(regexp_replace(trim(p_answer), '\s+', ' ', 'g')) =
+               lower(regexp_replace(trim(v_question->>'correct_answer'), '\s+', ' ', 'g'));
   v_points := case when v_correct then coalesce((v_question->>'points')::integer,100) else 0 end;
 
   insert into public.question_attempts(room_id,question_index,player_id,team_id,answer,is_correct,points_awarded,graded_at)
