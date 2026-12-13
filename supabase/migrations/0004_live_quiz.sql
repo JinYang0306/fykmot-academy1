@@ -23,9 +23,7 @@ create table if not exists public.question_attempts (
   graded_at timestamptz
 );
 
-create unique index if not exists quiz_team_one_attempt
-  on public.question_attempts(room_id, question_index, team_id)
-  where team_id is not null;
+-- Team-mode one-attempt-per-team is enforced under an advisory transaction lock in the RPC.
 create unique index if not exists quiz_player_one_attempt
   on public.question_attempts(room_id, question_index, player_id);
 create index if not exists quiz_attempts_room_question
@@ -117,6 +115,16 @@ begin
   where room_id=p_room_id and position=p_question_index;
   if v_question is null then raise exception 'Question not found'; end if;
   if nullif(trim(p_answer),'') is null then raise exception 'Enter an answer'; end if;
+
+  if v_room.game_mode <> 'individual' and v_player.team_id is not null then
+    perform pg_advisory_xact_lock(hashtextextended(p_room_id::text || ':' || p_question_index::text || ':' || v_player.team_id::text, 0));
+    if exists (
+      select 1 from public.question_attempts
+      where room_id=p_room_id and question_index=p_question_index and team_id=v_player.team_id
+    ) then
+      raise exception 'Your team has already answered this question';
+    end if;
+  end if;
 
   v_correct := lower(regexp_replace(trim(p_answer), '\\s+', ' ', 'g')) =
                lower(regexp_replace(trim(v_question->>'correct_answer'), '\\s+', ' ', 'g'));
