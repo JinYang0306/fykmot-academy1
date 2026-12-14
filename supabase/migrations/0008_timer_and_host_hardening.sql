@@ -235,3 +235,106 @@ with check (
   bucket_id = 'question-media'
   and public.is_host_unlocked()
 );
+
+
+-- Keep question index and its default timer valid on every Host transition.
+create or replace function public.host_game_action(
+  p_room_id uuid,
+  p_action text,
+  p_payload jsonb default '{}'::jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_state public.game_state;
+  v_next_index integer;
+  v_seconds integer;
+begin
+  if not public.is_room_host(p_room_id) then
+    raise exception 'Host permission required';
+  end if;
+
+  if p_action = 'start' then
+    if not exists (
+      select 1 from public.room_quiz_questions
+      where room_id = p_room_id and position = 0
+    ) then
+      raise exception 'Publish at least one question before starting';
+    end if;
+
+    select greatest(1, least(3600, coalesce((question_data->>'time_limit')::integer, 30)))
+      into v_seconds
+    from public.room_quiz_questions
+    where room_id = p_room_id and position = 0;
+
+    update public.rooms set status = 'live' where id = p_room_id;
+    update public.game_state
+    set current_question_index = 0,
+        seconds_remaining = v_seconds,
+        timer_running = false,
+        timer_ends_at = null,
+        answer_revealed = false,
+        buzz_winner_id = null,
+        updated_at = now()
+    where room_id = p_room_id
+    returning * into v_state;
+
+  elsif p_action = 'next' then
+    select current_question_index + 1
+      into v_next_index
+    from public.game_state
+    where room_id = p_room_id;
+
+    select greatest(1, least(3600, coalesce((question_data->>'time_limit')::integer, 30)))
+      into v_seconds
+    from public.room_quiz_questions
+    where room_id = p_room_id and position = v_next_index;
+
+    if v_seconds is null then
+      raise exception 'There are no more questions in this session';
+    end if;
+
+    update public.game_state
+    set current_question_index = v_next_index,
+        seconds_remaining = v_seconds,
+        timer_running = false,
+        timer_ends_at = null,
+        answer_revealed = false,
+        buzz_winner_id = null,
+        updated_at = now()
+    where room_id = p_room_id
+    returning * into v_state;
+
+  elsif p_action = 'reveal' then
+    update public.game_state
+    set answer_revealed = true, updated_at = now()
+    where room_id = p_room_id
+    returning * into v_state;
+
+  elsif p_action = 'reset_buzzer' then
+    update public.game_state
+    set buzz_winner_id = null, updated_at = now()
+    where room_id = p_room_id
+    returning * into v_state;
+
+  elsif p_action = 'end' then
+    update public.rooms set status = 'ended' where id = p_room_id;
+    update public.game_state
+    set timer_running = false,
+        timer_ends_at = null,
+        updated_at = now()
+    where room_id = p_room_id
+    returning * into v_state;
+
+  else
+    raise exception 'Unknown host action';
+  end if;
+
+  return to_jsonb(v_state);
+end;
+$$;
+
+grant execute on function public.host_game_action(uuid, text, jsonb) to authenticated;
