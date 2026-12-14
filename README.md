@@ -111,13 +111,20 @@ This is an upgraded foundation, not yet a fully certified production competition
 Before using it for a high-stakes live event, the following game features still require implementation and end-to-end testing:
 
 - Publish a game session and immutable question snapshots to `game_sessions` / `game_questions`; currently the Question Bank and session builder are not yet a complete cross-device session publisher.
-- Server-authoritative countdown, timer recovery and next-question synchronization across all clients.
+- Shared server-authoritative countdown, timer pause/reset and next-question timer synchronization are implemented in migrations 0008–0009; still require multi-device end-to-end testing.
 - Full Jeopardy board/category/point selection and Individual Quiz answer submission, server-side marking, accuracy and streaks.
 - Strictly hide correct answers and explanations from student clients until host reveal; review the current question read path before storing confidential contest questions.
 - Automated tests for RLS, RPC authorization, room-code collisions, reconnects and concurrent buzz events.
 - A separate end-to-end rehearsal with multiple phones and browsers.
 
 Do not use the current UI preview as proof that all multiplayer modes are production-ready. The preview mode is only for visual checks.
+
+## 9. Latest multiplayer hardening (feature branch)
+
+- `0008_timer_and_host_hardening.sql` restores the Host-password check in room creation, adds a shared timer based on a server timestamp, validates question transitions, limits manual grading points, and restricts question-media uploads to unlocked Host sessions.
+- `0009_host_team_assignment.sql` removes student-selected team assignment, auto-assigns the least-populated team on join, and adds a Host-only team-move action available while the room is waiting.
+- These migrations must be applied in order. Frontend code alone does not update the deployed Supabase schema.
+- A room currently supports one membership per authenticated user across the platform. Creating/joining another room with the same account can move that membership; use separate browser profiles/devices for Host and Student testing.
 
 ## Project structure
 
@@ -132,7 +139,8 @@ supabase/migrations/          Initial schema + long-term platform migration
 
 This branch adds Excel/CSV question import and simultaneous Team Quiz / Individual Quiz submissions.
 
-1. Apply `supabase/migrations/0004_live_quiz.sql` in the Supabase SQL Editor **after** the existing `0001_init.sql` and `0002_long_term_platform.sql` migrations.
+1. Apply `supabase/migrations/0004_live_quiz.sql` in the Supabase SQL Editor **after** `0001_init.sql` and `0002_long_term_platform.sql`.
+2. Apply `0005_host_access.sql`, `0006_team_renaming.sql`, `0007_create_room_membership_upsert.sql`, `0008_timer_and_host_hardening.sql`, and `0009_host_team_assignment.sql` in numerical order. If 0001–0007 are already applied, run only 0008 and 0009.
 2. In Question Bank, use **Import Excel** to import an `.xlsx`, `.xls`, or `.csv` file.
 3. The first worksheet is read. Required columns: `Question` and `Correct Answer`. Optional columns: `Title`, `Topic`, `Difficulty`, `Points`, `Time Limit`, `Options`, `Explanation`, and `Media URL`.
 4. Separate multiple choice options with a vertical bar, for example: `A | B | C | D`.
@@ -144,7 +152,7 @@ A sample import sheet is provided at `docs/question-import-template.csv`. Team Q
 
 Host access is protected by one shared password. The password is checked by a Supabase Edge Function and is never stored in the frontend or repository. Database host actions also check a time-limited authorization session, so hiding the Host button is not the only security barrier.
 
-1. In Supabase **SQL Editor**, run `supabase/migrations/0005_host_access.sql` after `0001_init.sql` and `0002_long_term_platform.sql` (and after `0004_live_quiz.sql` if you have already applied that migration).
+1. In Supabase **SQL Editor**, run `supabase/migrations/0005_host_access.sql` after `0001_init.sql`, `0002_long_term_platform.sql`, and `0004_live_quiz.sql`. Then apply the later migrations in numerical order.
 2. In Supabase **Edge Functions**, create and deploy a function named `unlock-host` using the source at `supabase/functions/unlock-host/index.ts`.
 3. In **Edge Functions → Secrets** (or the project's function secrets), add `HOST_ACCESS_PASSWORD` with a strong shared password. Do not put the password in GitHub, Vercel frontend variables, or chat.
 4. Open the site, choose **Host**, enter the shared password, and verify. The authorization lasts 12 hours per signed-in user. Five consecutive incorrect attempts lock that user out for 15 minutes.
