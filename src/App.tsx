@@ -17,13 +17,8 @@ useEffect(()=>{
   const client = supabase;
   if (!client) return;
 
-  client.auth.getSession().then(async({data})=>{
-    let session = data.session;
-
-    if (!session) {
-      const result = await client.auth.signInAnonymously();
-      session = result.data.session;
-    }
+  authReady.then(async()=>{
+    const {data:{session}} = await client.auth.getSession();
 
     if (session) {
       S_currentUserId(session.user.id);
@@ -40,7 +35,7 @@ useEffect(()=>{
         ]);
       }
     }
-  });
+  }).catch(error=>console.error('Supabase anonymous sign-in failed:',error));
 },[]);
 
 useEffect(() => {
