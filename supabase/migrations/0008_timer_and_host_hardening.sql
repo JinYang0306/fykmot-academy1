@@ -225,6 +225,12 @@ $$;
 
 grant execute on function public.grade_quiz_answer(uuid, boolean, integer) to authenticated;
 
+-- Keep live quiz question snapshots and attempts accessible only through
+-- the intended SECURITY DEFINER RPCs and the explicit attempts SELECT policy.
+revoke all on public.room_quiz_questions from public, anon, authenticated;
+revoke all on public.question_attempts from public, anon, authenticated;
+grant select on public.question_attempts to authenticated;
+
 -- The legacy game_questions snapshot table has a broad room-member SELECT
 -- policy and may contain correct answers. The current app uses
 -- room_quiz_questions + get_room_quiz_question instead, so close the legacy path.
