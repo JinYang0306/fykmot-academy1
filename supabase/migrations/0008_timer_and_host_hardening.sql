@@ -250,6 +250,81 @@ with check (
 );
 
 
+-- Students may request only the active question. A reveal unlocks only that
+-- active question, never future or past question snapshots.
+create or replace function public.get_room_quiz_question(
+  p_room_id uuid,
+  p_question_index integer
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  v_data jsonb;
+  v_current_index integer;
+  v_revealed boolean;
+  v_is_host boolean;
+begin
+  if not public.is_room_member(p_room_id) then
+    raise exception 'Join this room first';
+  end if;
+
+  select current_question_index, answer_revealed
+    into v_current_index, v_revealed
+  from public.game_state
+  where room_id = p_room_id;
+
+  if v_current_index is null then
+    raise exception 'Game state not found';
+  end if;
+
+  v_is_host := public.is_room_host(p_room_id);
+
+  if not v_is_host and p_question_index <> v_current_index then
+    raise exception 'Only the active question is available';
+  end if;
+
+  select question_data into v_data
+  from public.room_quiz_questions
+  where room_id = p_room_id and position = p_question_index;
+
+  if v_data is null then
+    return null;
+  end if;
+
+  if v_is_host or (v_revealed and p_question_index = v_current_index) then
+    return v_data;
+  end if;
+
+  return v_data - 'correct_answer' - 'explanation';
+end;
+$;
+
+revoke all on function public.get_room_quiz_question(uuid, integer) from public, anon;
+grant execute on function public.get_room_quiz_question(uuid, integer) to authenticated;
+
+-- Keep all live-game mutations and answer reads on authenticated sessions.
+revoke all on function public.create_room(text, uuid) from public, anon;
+grant execute on function public.create_room(text, uuid) to authenticated;
+revoke all on function public.host_game_action(uuid, text, jsonb) from public, anon;
+grant execute on function public.host_game_action(uuid, text, jsonb) to authenticated;
+revoke all on function public.submit_buzz(uuid) from public, anon;
+grant execute on function public.submit_buzz(uuid) to authenticated;
+revoke all on function public.adjust_team_score(uuid, uuid, integer) from public, anon;
+grant execute on function public.adjust_team_score(uuid, uuid, integer) to authenticated;
+revoke all on function public.publish_room_quiz(uuid, jsonb) from public, anon;
+grant execute on function public.publish_room_quiz(uuid, jsonb) to authenticated;
+revoke all on function public.submit_quiz_answer(uuid, integer, text) from public, anon;
+grant execute on function public.submit_quiz_answer(uuid, integer, text) to authenticated;
+revoke all on function public.grade_quiz_answer(uuid, boolean, integer) from public, anon;
+grant execute on function public.grade_quiz_answer(uuid, boolean, integer) to authenticated;
+revoke all on function public.get_room_quiz_attempts(uuid, integer) from public, anon;
+grant execute on function public.get_room_quiz_attempts(uuid, integer) to authenticated;
+revoke all on function public.get_room_quiz_leaderboard(uuid) from public, anon;
+grant execute on function public.get_room_quiz_leaderboard(uuid) to authenticated;
+
 -- Keep question index and its default timer valid on every Host transition.
 create or replace function public.host_game_action(
   p_room_id uuid,
