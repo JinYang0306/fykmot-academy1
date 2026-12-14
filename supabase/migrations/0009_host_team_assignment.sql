@@ -27,6 +27,10 @@ begin
     raise exception 'Host account cannot join as a student. Use a separate browser or device.';
   end if;
 
+  if exists (select 1 from public.room_players where id = auth.uid() and is_host = true) then
+    raise exception 'Host account cannot join as a student. Use a separate browser or device.';
+  end if;
+
   if char_length(trim(p_display_name)) not between 1 and 24 then
     raise exception 'Nickname must be 1–24 characters';
   end if;
