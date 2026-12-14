@@ -141,10 +141,10 @@ This branch adds Excel/CSV question import and simultaneous Team Quiz / Individu
 
 1. Apply `supabase/migrations/0004_live_quiz.sql` in the Supabase SQL Editor **after** `0001_init.sql` and `0002_long_term_platform.sql`.
 2. Apply `0005_host_access.sql`, `0006_team_renaming.sql`, `0007_create_room_membership_upsert.sql`, `0008_timer_and_host_hardening.sql`, and `0009_host_team_assignment.sql` in numerical order. If 0001–0007 are already applied, run only 0008 and 0009.
-2. In Question Bank, use **Import Excel** to import an `.xlsx`, `.xls`, or `.csv` file.
-3. The first worksheet is read. Required columns: `Question` and `Correct Answer`. Optional columns: `Title`, `Topic`, `Difficulty`, `Points`, `Time Limit`, `Options`, `Explanation`, and `Media URL`.
-4. Separate multiple choice options with a vertical bar, for example: `A | B | C | D`.
-5. Select questions in Game Session Builder, create a Team Quiz or Individual Quiz room, then start the game from the Lobby.
+3. In Question Bank, use **Import Excel** to import an `.xlsx`, `.xls`, or `.csv` file.
+4. The first worksheet is read. Required columns: `Question` and `Correct Answer`. Optional columns: `Title`, `Topic`, `Difficulty`, `Points`, `Time Limit`, `Options`, `Explanation`, and `Media URL`.
+5. Separate multiple choice options with a vertical bar, for example: `A | B | C | D`.
+6. Select questions in Game Session Builder, create a Team Quiz or Individual Quiz room, then start the game from the Lobby.
 
 A sample import sheet is provided at `docs/question-import-template.csv`. Team Quiz allows one submission per team per question; Individual Quiz allows one submission per student per question. Incorrect submissions do not block other teams/students. Answers are checked automatically, and the host can override grading.
 
