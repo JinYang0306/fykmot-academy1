@@ -225,6 +225,13 @@ $$;
 
 grant execute on function public.grade_quiz_answer(uuid, boolean, integer) to authenticated;
 
+-- The legacy game_questions snapshot table has a broad room-member SELECT
+-- policy and may contain correct answers. The current app uses
+-- room_quiz_questions + get_room_quiz_question instead, so close the legacy path.
+drop policy if exists "room members view game question snapshots" on public.game_questions;
+revoke all on public.game_questions from anon, authenticated;
+revoke all on public.game_sessions from anon, authenticated;
+
 -- Only a password-unlocked Host session may upload question media.
 drop policy if exists "authenticated users upload question media" on storage.objects;
 create policy "host sessions upload question media"
