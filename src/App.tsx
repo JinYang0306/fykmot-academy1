@@ -24,7 +24,7 @@ useEffect(()=>{
     }
   };
   tick();
-  const timer=window.setInterval(tick,250);
+  const timer=window.setInterval(tick,timerEndsAt!==null?250:1000);
   return()=>clearInterval(timer);
 },[running,timerEndsAt]);
 useEffect(()=>{
