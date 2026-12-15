@@ -108,21 +108,26 @@ For a sustainable committee-run platform:
 
 This is an upgraded foundation, not yet a fully certified production competition system. The multi-year camp / resource / admin data model is added, and game rooms can be associated with a published camp. The original real-time buzzer and score controls remain in the project.
 
-Before using it for a high-stakes live event, the following game features still require implementation and end-to-end testing:
+The feature branch now includes a durable room-session publisher, immutable per-session question snapshots, server-side Individual Quiz scoring statistics, reconnect state recovery, and tightened attempt privacy in migration 0010. Shared server-authoritative countdown, timer pause/reset and next-question timer synchronization are implemented in migrations 0008–0009.
 
-- Publish a game session and immutable question snapshots to `game_sessions` / `game_questions`; currently the Question Bank and session builder are not yet a complete cross-device session publisher.
-- Shared server-authoritative countdown, timer pause/reset and next-question timer synchronization are implemented in migrations 0008–0009; still require multi-device end-to-end testing.
-- Full Jeopardy board/category/point selection and Individual Quiz answer submission, server-side marking, accuracy and streaks.
-- Strictly hide correct answers and explanations from student clients until host reveal; review the current question read path before storing confidential contest questions.
-- Automated tests for RLS, RPC authorization, room-code collisions, reconnects and concurrent buzz events.
-- A separate end-to-end rehearsal with multiple phones and browsers.
+Before using it for a high-stakes live event, the following still require end-to-end verification:
 
-Do not use the current UI preview as proof that all multiplayer modes are production-ready. The preview mode is only for visual checks.
+- Session publish, question snapshot integrity and cross-device session metadata.
+- Individual Quiz scoring, accuracy, current correct-answer streak and Host grading override.
+- Student and Host refresh / reconnect recovery, including timer and submission lock.
+- RLS and RPC authorization using separate Host, Student A and Student B accounts.
+- Concurrent submissions, room capacity and team capacity under realistic load.
+- Full Jeopardy mode remains outside this release scope.
+- A complete rehearsal with multiple phones and browsers.
+
+Use docs/SECURITY_AUDIT.md as the release checklist and docs/COMMITTEE_HANDOVER.md for backup, restore and committee transition. A successful migration or Vercel build is not proof of production readiness; complete the multi-device rehearsal before a live camp.
 
 ## 9. Latest multiplayer hardening (feature branch)
 
 - `0008_timer_and_host_hardening.sql` restores the Host-password check in room creation, adds a shared timer based on a server timestamp, validates question transitions, limits manual grading points, and restricts question-media uploads to unlocked Host sessions.
 - `0009_host_team_assignment.sql` removes student-selected team assignment, auto-assigns the least-populated team on join, and adds a Host-only team-move action available while the room is waiting.
+- `0010_sessions_individual_stats_recovery.sql` creates durable game-session records and question snapshots, adds Individual Quiz accuracy / streak statistics, restores attempt privacy between individual students, and exposes a safe session manifest for reconnect recovery.
+- The repository's 0008 migration has also been corrected so the question RPC uses matching PostgreSQL dollar-quote delimiters.
 - These migrations must be applied in order. Frontend code alone does not update the deployed Supabase schema.
 - A room currently supports one membership per authenticated user across the platform. Creating/joining another room with the same account can move that membership; use separate browser profiles/devices for Host and Student testing.
 
@@ -130,7 +135,8 @@ Do not use the current UI preview as proof that all multiplayer modes are produc
 
 ```text
 src/                         React application and Supabase client
-supabase/migrations/          Initial schema + long-term platform migration
+supabase/migrations/          Ordered database migrations (0001–0010)
+docs/                          Security audit and committee handover runbooks
 .env.example                 Browser-safe environment variable template
 ```
 
