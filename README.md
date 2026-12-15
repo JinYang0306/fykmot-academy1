@@ -116,7 +116,7 @@ Before using it for a high-stakes live event, the following still require end-to
 - Individual Quiz scoring, accuracy, current correct-answer streak and Host grading override.
 - Student and Host refresh / reconnect recovery, including timer and submission lock.
 - RLS and RPC authorization using separate Host, Student A and Student B accounts.
-- Concurrent submissions, room capacity and team capacity under realistic load.
+- Concurrent submissions and the 25-student room capacity under realistic load.
 - Full Jeopardy mode remains outside this release scope.
 - A complete rehearsal with multiple phones and browsers.
 
@@ -126,6 +126,7 @@ Use docs/SECURITY_AUDIT.md as the release checklist and docs/COMMITTEE_HANDOVER.
 
 - `0008_timer_and_host_hardening.sql` restores the Host-password check in room creation, adds a shared timer based on a server timestamp, validates question transitions, limits manual grading points, and restricts question-media uploads to unlocked Host sessions.
 - `0009_host_team_assignment.sql` removes student-selected team assignment, auto-assigns the least-populated team on join, and adds a Host-only team-move action available while the room is waiting.
+- `0011_flexible_team_sizes_25_students.sql` allows up to 25 students per room, removes per-team capacity limits, and continues auto-assigning new students to the currently smallest team.
 - `0010_sessions_individual_stats_recovery.sql` creates durable game-session records and question snapshots, adds Individual Quiz accuracy / streak statistics, restores attempt privacy between individual students, and exposes a safe session manifest for reconnect recovery.
 - The repository's 0008 migration has also been corrected so the question RPC uses matching PostgreSQL dollar-quote delimiters.
 - These migrations must be applied in order. Frontend code alone does not update the deployed Supabase schema.
@@ -135,7 +136,7 @@ Use docs/SECURITY_AUDIT.md as the release checklist and docs/COMMITTEE_HANDOVER.
 
 ```text
 src/                         React application and Supabase client
-supabase/migrations/          Ordered database migrations (0001–0010)
+supabase/migrations/          Ordered database migrations (0001–0011)
 docs/                          Security audit and committee handover runbooks
 .env.example                 Browser-safe environment variable template
 ```
@@ -146,7 +147,7 @@ docs/                          Security audit and committee handover runbooks
 This branch adds Excel/CSV question import and simultaneous Team Quiz / Individual Quiz submissions.
 
 1. Apply `supabase/migrations/0004_live_quiz.sql` in the Supabase SQL Editor **after** `0001_init.sql` and `0002_long_term_platform.sql`.
-2. Apply `0005_host_access.sql`, `0006_team_renaming.sql`, `0007_create_room_membership_upsert.sql`, `0008_timer_and_host_hardening.sql`, and `0009_host_team_assignment.sql` in numerical order. If 0001–0007 are already applied, run only 0008 and 0009.
+2. Apply `0005_host_access.sql`, `0006_team_renaming.sql`, `0007_create_room_membership_upsert.sql`, `0008_timer_and_host_hardening.sql`, and `0009_host_team_assignment.sql` in numerical order. If 0001–0007 are already applied, run only 0008 and 0009; apply 0010 and 0011 afterward for the latest session, statistics, recovery and flexible team-size features.
 3. In Question Bank, use **Import Excel** to import an `.xlsx`, `.xls`, or `.csv` file.
 4. The first worksheet is read. Required columns: `Question` and `Correct Answer`. Optional columns: `Title`, `Topic`, `Difficulty`, `Points`, `Time Limit`, `Options`, `Explanation`, and `Media URL`.
 5. Separate multiple choice options with a vertical bar, for example: `A | B | C | D`.
