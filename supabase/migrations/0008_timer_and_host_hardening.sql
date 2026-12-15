@@ -301,7 +301,6 @@ begin
   return v_data - 'correct_answer' - 'explanation';
 end;
 $;
-
 revoke all on function public.get_room_quiz_question(uuid, integer) from public, anon;
 grant execute on function public.get_room_quiz_question(uuid, integer) to authenticated;
 
