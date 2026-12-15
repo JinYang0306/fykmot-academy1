@@ -185,7 +185,7 @@ async function refreshLeaderboard(roomId?:string){
   if(!supabase||!roomId&&!room)return;
   const {data,error}=await supabase.rpc('get_room_quiz_leaderboard',{p_room_id:roomId||room!.id});
   if(error)return;
-  if(mode==='individual')S_individualScores((data||[]) as IndividualStanding[]);
+  if(Array.isArray(data)&&data.some((item:any)=>item.player_id))S_individualScores(data as IndividualStanding[]);
 }
 async function recoverRoomState(roomId?:string){
   if(!supabase||!roomId&&!room)return;
