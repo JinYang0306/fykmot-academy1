@@ -179,8 +179,20 @@ async function refreshAttempts(roomId?:string,questionIndex=idx){
 }
 async function submitAnswer(){
   if(!room||!answerDraft.trim())return say('Enter your answer first.');
-  if(demo){const correct=answerDraft.trim().toLowerCase()===String(activeQ.correct_answer||'').trim().toLowerCase();S_attempts(v=>[...v,{id:crypto.randomUUID(),player_id:player?.id||'demo',team_id:player?.team_id||null,answer:answerDraft,is_correct:correct,points_awarded:correct?activeQ.points:0,submitted_at:new Date().toISOString()}]);S_answerDraft('');say(correct?'Correct answer!':'Not quite. Other participants may still answer.');return;}
-  try{const {data,error}=await supabase!.rpc('submit_quiz_answer',{p_room_id:room.id,p_question_index:idx,p_answer:answerDraft});if(error)throw error;S_answerDraft('');say(data?.message||'Answer submitted.');await refreshAttempts(room.id,idx);await refresh(room.id);}catch(e:any){say(e.message||'Answer submission failed');}
+  if(demo){
+    S_attempts(v=>[...v,{id:crypto.randomUUID(),player_id:player?.id||'demo',team_id:player?.team_id||null,answer:answerDraft,is_correct:null,points_awarded:0,submitted_at:new Date().toISOString()}]);
+    S_answerDraft('');
+    say('Answer submitted. Waiting for the Trainer to review it.');
+    return;
+  }
+  try{
+    const {data,error}=await supabase!.rpc('submit_quiz_answer',{p_room_id:room.id,p_question_index:idx,p_answer:answerDraft});
+    if(error)throw error;
+    S_answerDraft('');
+    say(data?.message||'Answer submitted. Waiting for the Trainer to review it.');
+    await refreshAttempts(room.id,idx);
+    await refresh(room.id);
+  }catch(e:any){say(e.message||'Answer submission failed');}
 }
 async function refreshLeaderboard(roomId?:string){
   if(!supabase||!roomId&&!room)return;
@@ -384,7 +396,10 @@ async function action(a:string){
       if(supabase&&!demo)await recoverRoomState(room.id);
     }
     if(a==='reveal')S_revealed(true);
-    say('Updated.');
+    if(a==='start')say('Game started. Question 1 is ready.');
+    else if(a==='next')say(`Moved to question ${idx+2}.`);
+    else if(a==='reveal')say('Answer and explanation revealed.');
+    else if(a==='end')say('Game ended.');
   }catch(e:any){say(e.message||'Action failed')}
 }
 async function changeTimer(action:'start'|'pause'|'reset'){
