@@ -392,6 +392,7 @@ async function action(a:string){
       if(a==='reveal')S_revealed(true);
       if(a==='end')S_room({...room,status:'ended'});
     }
+    if(a==='start')S_tab('game');
     if(a==='start'||a==='next'){
       S_attempts([]);S_answerDraft('');
       if(supabase&&!demo)await recoverRoomState(room.id);
