@@ -127,6 +127,7 @@ Use docs/SECURITY_AUDIT.md as the release checklist and docs/COMMITTEE_HANDOVER.
 - `0008_timer_and_host_hardening.sql` restores the Host-password check in room creation, adds a shared timer based on a server timestamp, validates question transitions, limits manual grading points, and restricts question-media uploads to unlocked Host sessions.
 - `0009_host_team_assignment.sql` removes student-selected team assignment, auto-assigns the least-populated team on join, and adds a Host-only team-move action available while the room is waiting.
 - `0011_flexible_team_sizes_25_students.sql` allows up to 25 students per room, removes per-team capacity limits, and continues auto-assigning new students to the currently smallest team.
+- `0012_trainer_controlled_answer_grading.sql` stores student submissions as Pending with zero points; only explicit Host grading updates correctness and scores.
 - `0010_sessions_individual_stats_recovery.sql` creates durable game-session records and question snapshots, adds Individual Quiz accuracy / streak statistics, restores attempt privacy between individual students, and exposes a safe session manifest for reconnect recovery.
 - The repository's 0008 migration has also been corrected so the question RPC uses matching PostgreSQL dollar-quote delimiters.
 - These migrations must be applied in order. Frontend code alone does not update the deployed Supabase schema.
@@ -136,7 +137,7 @@ Use docs/SECURITY_AUDIT.md as the release checklist and docs/COMMITTEE_HANDOVER.
 
 ```text
 src/                         React application and Supabase client
-supabase/migrations/          Ordered database migrations (0001–0011)
+supabase/migrations/          Ordered database migrations (0001–0012)
 docs/                          Security audit and committee handover runbooks
 .env.example                 Browser-safe environment variable template
 ```
@@ -147,13 +148,13 @@ docs/                          Security audit and committee handover runbooks
 This branch adds Excel/CSV question import and simultaneous Team Quiz / Individual Quiz submissions.
 
 1. Apply `supabase/migrations/0004_live_quiz.sql` in the Supabase SQL Editor **after** `0001_init.sql` and `0002_long_term_platform.sql`.
-2. Apply `0005_host_access.sql`, `0006_team_renaming.sql`, `0007_create_room_membership_upsert.sql`, `0008_timer_and_host_hardening.sql`, and `0009_host_team_assignment.sql` in numerical order. If 0001–0007 are already applied, run only 0008 and 0009; apply 0010 and 0011 afterward for the latest session, statistics, recovery and flexible team-size features.
+2. Apply `0005_host_access.sql`, `0006_team_renaming.sql`, `0007_create_room_membership_upsert.sql`, `0008_timer_and_host_hardening.sql`, and `0009_host_team_assignment.sql` in numerical order. If 0001–0007 are already applied, run only 0008 and 0009; apply 0010 and 0011 afterward for the latest session, statistics, recovery and flexible team-size features, then apply 0012 to make answer grading Trainer-controlled.
 3. In Question Bank, use **Import Excel** to import an `.xlsx`, `.xls`, or `.csv` file.
 4. The first worksheet is read. Required columns: `Question` and `Correct Answer`. Optional columns: `Title`, `Topic`, `Difficulty`, `Points`, `Time Limit`, `Options`, `Explanation`, and `Media URL`.
 5. Separate multiple choice options with a vertical bar, for example: `A | B | C | D`.
 6. Select questions in Game Session Builder, create a Team Quiz or Individual Quiz room, then start the game from the Lobby.
 
-A sample import sheet is provided at `docs/question-import-template.csv`. Team Quiz allows one submission per team per question; Individual Quiz allows one submission per student per question. Incorrect submissions do not block other teams/students. Answers are checked automatically, and the host can override grading.
+A sample import sheet is provided at `docs/question-import-template.csv`. Team Quiz allows one submission per team per question; Individual Quiz allows one submission per student per question. Incorrect submissions do not block other teams/students. Student submissions remain Pending until the Trainer explicitly grades them with Correct / Wrong. Reveal Answer only publishes the answer and explanation; it does not grade submissions. Apply migration 0012 to enable this Trainer-controlled grading flow.
 
 ## 8. Shared Host password (feature branch)
 
