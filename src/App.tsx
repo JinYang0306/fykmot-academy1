@@ -125,11 +125,42 @@ useEffect(() => {
 
 useEffect(()=>{
   const client = supabase;
-  if (!client || !room) return;const c=client.channel('room-'+room.id).on('postgres_changes',{event:'*',schema:'public',table:'room_players',filter:`room_id=eq.${room.id}`},()=>refresh()).on('postgres_changes',{event:'*',schema:'public',table:'room_teams',filter:`room_id=eq.${room.id}`},()=>refresh()).on('postgres_changes',{event:'*',schema:'public',table:'rooms',filter:`id=eq.${room.id}`},payload=>{const r=payload.new as Room;S_room(r);if(r.status==='live')S_tab('game')}).on('postgres_changes',{event:'*',schema:'public',table:'game_state',filter:`room_id=eq.${room.id}`},p=>{const v=p.new as any;if(v.current_question_index!==undefined){S_idx(v.current_question_index);if(room.status==='live')S_tab('game');}const eventEndsAt=v.timer_ends_at?new Date(v.timer_ends_at).getTime():null;const eventRunning=Boolean(v.timer_running)&&eventEndsAt!==null&&eventEndsAt>Date.now();if(v.seconds_remaining!==undefined)S_seconds(eventRunning?Math.max(0,Math.ceil((eventEndsAt!-Date.now())/1000)):v.seconds_remaining);if(v.timer_ends_at!==undefined)S_timerEndsAt(eventEndsAt);if(v.timer_running!==undefined)S_running(eventRunning);if(v.answer_revealed!==undefined)S_revealed(v.answer_revealed);if(v.buzz_winner_id!==undefined)S_winner(v.buzz_winner_id);if(v.current_question_index!==undefined)void recoverRoomState(room.id)})
+  if (!client || !room) return;const c=client.channel('room-'+room.id).on('postgres_changes',{event:'*',schema:'public',table:'room_players',filter:`room_id=eq.${room.id}`},()=>refresh()).on('postgres_changes',{event:'*',schema:'public',table:'room_teams',filter:`room_id=eq.${room.id}`},()=>refresh()).on('postgres_changes',{event:'*',schema:'public',table:'rooms',filter:`id=eq.${room.id}`},payload=>{const r=payload.new as Room;S_room(r);if(r.status==='live')S_tab('game')}).on('postgres_changes',{event:'*',schema:'public',table:'game_state',filter:`room_id=eq.${room.id}`},p=>{const v=p.new as any;if(v.current_question_index!==undefined){S_idx(v.current_question_index);S_tab('game');}const eventEndsAt=v.timer_ends_at?new Date(v.timer_ends_at).getTime():null;const eventRunning=Boolean(v.timer_running)&&eventEndsAt!==null&&eventEndsAt>Date.now();if(v.seconds_remaining!==undefined)S_seconds(eventRunning?Math.max(0,Math.ceil((eventEndsAt!-Date.now())/1000)):v.seconds_remaining);if(v.timer_ends_at!==undefined)S_timerEndsAt(eventEndsAt);if(v.timer_running!==undefined)S_running(eventRunning);if(v.answer_revealed!==undefined)S_revealed(v.answer_revealed);if(v.buzz_winner_id!==undefined)S_winner(v.buzz_winner_id);if(v.current_question_index!==undefined)void recoverRoomState(room.id)})
   .on('postgres_changes',{event:'*',schema:'public',table:'question_attempts',filter:`room_id=eq.${room.id}`},()=>{void refreshAttempts(room.id,idx);void refreshLeaderboard(room.id)}).subscribe(s=>{S_online(s==='SUBSCRIBED');if(s==='SUBSCRIBED')void recoverRoomState(room.id)});return()=>{client.removeChannel(c)}},[room?.id,idx]);
 useEffect(()=>{if(!room||!supabase||room.status!=='live')return;void syncLiveQuestion(room.id,idx);void refreshAttempts(room.id,idx);if(tab==='scores')void refreshLeaderboard(room.id)},[room?.id,idx,role,revealed,room?.status,tab,mode,player?.id]);
 useEffect(()=>{if(!room||!supabase)return;const recover=()=>{if(document.visibilityState==='visible')void recoverRoomState(room.id)};window.addEventListener('online',recover);document.addEventListener('visibilitychange',recover);return()=>{window.removeEventListener('online',recover);document.removeEventListener('visibilitychange',recover)}},[room?.id,idx,player?.id]);
-useEffect(()=>{if(!room||!supabase||room.status!=='live')return;const client=supabase;let active=true;const syncTimer=async()=>{const {data,error}=await client.from('game_state').select('seconds_remaining,timer_running,timer_ends_at').eq('room_id',room.id).maybeSingle();if(!active||error||!data)return;const endsAt=data.timer_ends_at?new Date(data.timer_ends_at).getTime():null;const isRunning=Boolean(data.timer_running)&&endsAt!==null&&endsAt>Date.now();S_seconds(isRunning?Math.max(0,Math.ceil((endsAt!-Date.now())/1000)):data.seconds_remaining);S_running(isRunning);S_timerEndsAt(endsAt)};void syncTimer();const poll=window.setInterval(syncTimer,2000);return()=>{active=false;window.clearInterval(poll)}},[room?.id,room?.status]);
+useEffect(()=>{
+   if(!room||!supabase)return;
+   const client=supabase;let active=true;let lastStatus=room.status;
+   const syncRoomAndTimer=async()=>{
+     const [roomResult,stateResult]=await Promise.all([
+       client.from('rooms').select('status').eq('id',room.id).maybeSingle(),
+       client.from('game_state').select('current_question_index,seconds_remaining,answer_revealed,buzz_winner_id,timer_running,timer_ends_at').eq('room_id',room.id).maybeSingle()
+     ]);
+     if(!active)return;
+     if(!roomResult.error&&roomResult.data){
+       const status=roomResult.data.status;
+       S_room(current=>current?{...current,status}:current);
+       if(status==='live'){
+         S_tab('game');
+         if(lastStatus!=='live'){lastStatus='live';void recoverRoomState(room.id);}
+       }else lastStatus=status;
+     }
+     if(!stateResult.error&&stateResult.data){
+       const state=stateResult.data;
+       if(state.current_question_index!==undefined)S_idx(state.current_question_index);
+       if(state.answer_revealed!==undefined)S_revealed(state.answer_revealed);
+       if(state.buzz_winner_id!==undefined)S_winner(state.buzz_winner_id);
+       const endsAt=state.timer_ends_at?new Date(state.timer_ends_at).getTime():null;
+       const isRunning=Boolean(state.timer_running)&&endsAt!==null&&endsAt>Date.now();
+       S_seconds(isRunning?Math.max(0,Math.ceil((endsAt!-Date.now())/1000)):state.seconds_remaining);
+       S_running(isRunning);S_timerEndsAt(endsAt);
+     }
+   };
+   void syncRoomAndTimer();
+   const poll=window.setInterval(syncRoomAndTimer,1500);
+   return()=>{active=false;window.clearInterval(poll)};
+ },[room?.id]);
 useEffect(()=>{
   if(!room||!supabase)return;
   let active=true;
